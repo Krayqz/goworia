@@ -7,8 +7,8 @@ Adresse: https://krayqz.github.io/goworia/
 ## Aufbau
 
 - `index.html`: die ganze Seite, ohne Build-Schritt. GitHub Pages liefert sie von `main` aus.
-- `config.js`: öffentliche Supabase-Adresse und öffentlicher Schlüssel. Goworia nutzt dasselbe Supabase-Projekt und dieselben Konten wie der Fixkosten-Rechner.
-- `supabase/goworia.sql`: Tabelle für Lernstand, Wörter und Fehler (eine Zeile je Konto, nur für die eigene Person lesbar) und der Tageszähler.
+- `config.js`: öffentliche Supabase-Adresse und öffentlicher Schlüssel. Goworia hat ein eigenes Supabase-Projekt mit eigenen Konten.
+- `supabase/goworia.sql`: Tabelle für Lernstand, Wörter und Fehler (eine Zeile je Konto, nur für die eigene Person lesbar) der Tageszähler und „Konto löschen“.
 - `supabase/goworia.ts`: Edge Function `goworia`. Sie schickt Aufnahmen und Gespräche an Groq und hält den Schlüssel geheim.
 - `sw.js`, `manifest.webmanifest`: Öffnen ohne Internet und Symbol auf dem Homescreen.
 
@@ -21,6 +21,8 @@ Die Stimme kommt vom Gerät (Web Speech API) und kostet nichts.
 3. Edge Function mit dem Namen `goworia` anlegen, Inhalt von `supabase/goworia.ts` einfügen, veröffentlichen.
 
 Den Groq-Schlüssel und den `service_role`- oder `secret`-Schlüssel nie in dieses Repository schreiben: Es ist öffentlich.
+
+4. Unter Authentication → URL Configuration als Site URL `https://krayqz.github.io/goworia/` eintragen, damit die Links in E-Mails hierher führen.
 
 ## Grenzen
 

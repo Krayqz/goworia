@@ -1,6 +1,5 @@
 -- Goworia: Speicher für Lernstand, Wörter und Fehler, dazu ein Tageszähler.
 -- In Supabase unter "SQL Editor" einfügen und auf "Run" tippen.
--- Die Tabelle des Fixkosten-Rechners wird nicht angefasst.
 
 create table if not exists public.goworia (
   user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
@@ -53,3 +52,20 @@ end;
 $$;
 revoke all on function public.goworia_zaehlen() from public, anon;
 grant execute on function public.goworia_zaehlen() to authenticated;
+
+-- "Konto löschen": jede Person kann nur ihr eigenes Konto löschen, die Zeilen oben gehen automatisch mit.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'nicht angemeldet';
+  end if;
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

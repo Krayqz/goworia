@@ -126,10 +126,10 @@ nav{order:2;flex-direction:row;border-top:1px solid var(--line);padding:4px 6px 
 .login .orb{width:150px;margin-bottom:8px}.login label{display:grid;gap:6px;text-align:left;font-size:15px;color:var(--soft)}.login input{width:100%;color:#fff}
 .login small{font-size:14px;color:var(--soft)}.login .msg{min-height:24px}a.link{display:inline-block;padding:10px}
 </style></head><body>
-<main class="login" id="login" hidden><form id="loginForm"><div class="orb"></div><h1>Goworia</h1><p class="soft">Russisch sprechen lernen mit Vera</p>
-<label>E-Mail<input type="email" id="mail" autocomplete="username" required></label><label>Passwort<input type="password" id="pw" autocomplete="current-password" required></label>
-<button class="main" id="loginBtn">Anmelden</button><p class="msg err" id="loginMsg" role="alert"></p>
-<small>Es gilt dein Konto vom Fixkosten-Rechner. <a class="link" href="https://krayqz.github.io/fixkosten/">Passwort vergessen?</a></small>
+<main class="login" id="login" hidden><form id="loginForm"><div class="orb"></div><h1>Goworia</h1><p class="soft" id="loginSub">Russisch sprechen lernen mit Vera</p>
+<label id="mailRow">E-Mail<input type="email" id="mail" autocomplete="username" required></label><label>Passwort<input type="password" id="pw" autocomplete="current-password" required></label>
+<button class="main" id="loginBtn">Anmelden</button><p class="msg" id="loginMsg" role="alert"></p>
+<div id="loginAlt"><button type="button" class="link" id="modeBtn">Neues Konto erstellen</button><button type="button" class="link" id="forgotBtn">Passwort vergessen?</button></div>
 <small>Vera ist eine KI. Was du sagst, geht zum Erkennen und Antworten an den US-Anbieter Groq.</small></form></main>
 <div class="app" id="app" hidden><nav aria-label="Bereiche" id="nav"><span class="logo">Goworia</span></nav><div id="views" style="height:100%;overflow:hidden">
 <section class="view" id="v-page" tabindex="-1"></section>
@@ -443,7 +443,7 @@ async function lookup(w,ctx){sheet(w,el('p','soft','Wird übersetzt …'));const
 function settings(){const o=(k,t,x)=>{const c=el('input');c.type='checkbox';c.checked=S[k];c.onchange=()=>{S[k]=c.checked;touched=true;if(k==='voice'&&!S.voice)hush();if(route==='gespraech'&&!busy)draw();save()};return el('label','opt',el('span','',t,x?el('small','',x):null),c)};
  const pick=(k,t,m)=>{const s=el('select');for(const v in m)s.add(new Option(m[v],v));s.value=S[k];s.onchange=()=>{S[k]=k==='goal'?+s.value:s.value;touched=true;save();changed()};return el('label','opt',el('span','',t),s)};
  const out=el('b','',Math.round(S.rate*100)+' %'),r=el('input');r.type='range';r.min=.7;r.max=1.3;r.step=.05;r.value=S.rate;r.oninput=()=>{S.rate=+r.value;out.textContent=Math.round(S.rate*100)+' %'};r.onchange=()=>{touched=true;save()};
- sheet('Einstellungen',el('div','',pick('level','Niveau',Object.fromEntries(Object.entries(LEVELS).map(([k,v])=>[k,v[0]]))),pick('goal','Tagesziel',{5:'5 Sätze',10:'10 Sätze',20:'20 Sätze',40:'40 Sätze'}),o('voice','Antworten vorlesen'),el('label','opt',el('span','','Sprechtempo ',out),r),o('lat','Umschrift anzeigen','Aussprache in lateinischen Buchstaben'),o('tips','Antwortvorschläge immer zeigen','Sonst öffnest du sie mit „Was kann ich sagen?“'),o('auto','Nach einer Sprechpause automatisch senden','Sonst tippst du zum Senden noch einmal auf das Mikrofon')),btn('second',logout,'Abmelden'),el('p','soft','Abmelden gilt in diesem Browser auch für den Fixkosten-Rechner.'))}
+ sheet('Einstellungen',el('div','',pick('level','Niveau',Object.fromEntries(Object.entries(LEVELS).map(([k,v])=>[k,v[0]]))),pick('goal','Tagesziel',{5:'5 Sätze',10:'10 Sätze',20:'20 Sätze',40:'40 Sätze'}),o('voice','Antworten vorlesen'),el('label','opt',el('span','','Sprechtempo ',out),r),o('lat','Umschrift anzeigen','Aussprache in lateinischen Buchstaben'),o('tips','Antwortvorschläge immer zeigen','Sonst öffnest du sie mit „Was kann ich sagen?“'),o('auto','Nach einer Sprechpause automatisch senden','Sonst tippst du zum Senden noch einmal auf das Mikrofon')),btn('second',logout,'Abmelden'),btn('link',removeAccount,'Konto löschen'))}
 
 /* ---------- Vera: Prompt und Antwortformat ---------- */
 const sceneName=()=>S.scene==='eigen'?S.topic||'Eigenes Thema':SC[S.scene][0];
@@ -596,17 +596,36 @@ addEventListener('keydown',e=>{if(e.code==='Space'&&route==='gespraech'&&!e.repe
 /* ---------- Start ---------- */
 const CFG=window.GOWORIA_CONFIG;
 function boot(){if(!turns.length)turns=[opener(SC[S.scene][2]?S.scene:'frei')];$('login').hidden=true;$('app').hidden=false;rest();show(location.hash.slice(1));if(!engine)showForm(true)}
-function enter(user){if(uid===user.id)return;uid=user.id;
+function enter(user){if(uid===user.id)return;uid=user.id;userMail=user.email;
  try{const c=JSON.parse(localStorage.getItem(KEY()));if(c){take(c.data);dirty=!!c.dirty}}catch{}
  boot();load()}
 function leave(){if(!uid&&!$('login').hidden)return;micCancel();hush();ctl?.abort();$('sheet').close();uid='';if(location.hash)history.replaceState(null,'',location.pathname);if(loaded||turns.length)return location.reload();$('app').hidden=true;$('login').hidden=false}
 async function logout(){await push();if(dirty&&!confirm('Dein letzter Stand ist noch nicht gespeichert. Trotzdem abmelden?'))return;try{localStorage.removeItem(KEY())}catch{}uid='';await sb.auth.signOut({scope:'local'});location.reload()}
-$('loginForm').onsubmit=async e=>{e.preventDefault();const b=$('loginBtn'),m=$('loginMsg');b.disabled=true;m.textContent='';
- try{const {error}=await sb.auth.signInWithPassword({email:$('mail').value.trim(),password:$('pw').value});if(error)throw error;$('pw').value=''}
- catch(err){const x=String(err?.message||err);m.textContent=/invalid login/i.test(x)?'E-Mail oder Passwort stimmt nicht.':/not confirmed/i.test(x)?'Bestätige zuerst deine E-Mail über den Link in deinem Postfach.':/rate limit|too many/i.test(x)?'Zu viele Versuche. Warte ein paar Minuten.':/fetch|network|load failed/i.test(x)?'Keine Verbindung. Prüf dein Internet.':'Das hat nicht geklappt. Versuch es noch einmal.'}
+/* Anmelden, registrieren, neues Passwort: ein Formular mit drei Zuständen */
+let mode='login',userMail='';
+const say_=(x,bad)=>{$('loginMsg').textContent=x;$('loginMsg').classList.toggle('err',!!bad)};
+function setMode(m){mode=m;say_('');$('loginBtn').textContent={login:'Anmelden',signup:'Konto erstellen',reset:'Neues Passwort speichern'}[m];$('modeBtn').textContent=m==='login'?'Neues Konto erstellen':'Ich habe schon ein Konto';
+ $('mailRow').hidden=$('loginAlt').hidden=m==='reset';$('mail').required=m!=='reset';$('forgotBtn').hidden=m!=='login';$('pw').minLength=m==='login'?0:8;$('pw').autocomplete=m==='login'?'current-password':'new-password';$('loginSub').textContent=m==='reset'?'Leg ein neues Passwort fest.':m==='signup'?'Mindestens 8 Zeichen fürs Passwort':'Russisch sprechen lernen mit Vera'}
+const authErr=e=>{const x=String(e?.message||e);return/invalid login/i.test(x)?'E-Mail oder Passwort stimmt nicht.':/not confirmed/i.test(x)?'Bestätige zuerst deine E-Mail über den Link in deinem Postfach.':/already.*registered/i.test(x)?'Für diese E-Mail gibt es schon ein Konto. Melde dich an.':/signups? not allowed|signup.*disabled/i.test(x)?'Neue Konten sind gerade ausgeschaltet.':/not authorized/i.test(x)?'An diese Adresse kann noch keine E-Mail verschickt werden.':/different from the old/i.test(x)?'Das neue Passwort muss anders sein als das alte.':/password.*(least|characters)|weak/i.test(x)?'Das Passwort braucht mindestens 8 Zeichen.':/rate limit|too many|security purposes/i.test(x)?'Zu viele Versuche. Warte ein paar Minuten.':/fetch|network|load failed/i.test(x)?'Keine Verbindung. Prüf dein Internet.':'Das hat nicht geklappt. Versuch es noch einmal.'};
+const here=()=>location.origin+location.pathname;
+$('modeBtn').onclick=()=>setMode(mode==='login'?'signup':'login');
+$('forgotBtn').onclick=async()=>{const email=$('mail').value.trim();if(!email){say_('Gib zuerst oben deine E-Mail ein.',true);return $('mail').focus()}
+ const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:here()});say_(error?authErr(error):'Wir haben dir einen Link geschickt. Damit legst du ein neues Passwort fest.',error)};
+$('loginForm').onsubmit=async e=>{e.preventDefault();const b=$('loginBtn'),email=$('mail').value.trim(),password=$('pw').value;b.disabled=true;say_('Einen Moment …');
+ try{if(mode==='reset'){const {error}=await sb.auth.updateUser({password});if(error)throw error;const {data}=await sb.auth.getUser();setMode('login');$('pw').value='';enter(data.user)}
+  else if(mode==='signup'){const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:here()}});if(error)throw error;
+   if(!data.session){setMode('login');say_('Fast geschafft: Öffne den Link in der E-Mail, die wir dir geschickt haben. Danach kannst du dich anmelden.')}else $('pw').value=''}
+  else{const {error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;$('pw').value='';say_('')}}
+ catch(err){say_(authErr(err),true)}
  b.disabled=false};
-sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
-sb.auth.onAuthStateChange((ev,s)=>{setTimeout(()=>s?.user?enter(s.user):leave())});
+function removeAccount(){const pw=el('input'),msg=el('p','err'),b=el('button','main','Endgültig löschen');pw.type='password';pw.autocomplete='current-password';pw.setAttribute('aria-label','Passwort');pw.placeholder='Dein Passwort';pw.required=true;
+ const f=el('form','stack',pw,b,msg);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;msg.textContent='';
+  try{let r=await sb.auth.signInWithPassword({email:userMail,password:pw.value});if(r.error)throw r.error;clearTimeout(saveT);r=await sb.rpc('delete_my_account');if(r.error)throw r.error;
+   try{localStorage.removeItem(KEY())}catch{}uid='';await sb.auth.signOut({scope:'local'}).catch(()=>{});location.reload()}
+  catch(err){msg.textContent=/invalid login/i.test(err?.message)?'Das Passwort stimmt nicht.':authErr(err);b.disabled=false}};
+ sheet('Konto löschen?',el('p','','Dein Konto, deine Wörter, Fehler und dein Fortschritt werden für immer gelöscht.'),f)}
+sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'goworia-auth'}});
+sb.auth.onAuthStateChange((ev,s)=>{setTimeout(()=>{if(ev==='PASSWORD_RECOVERY'){uid='';$('app').hidden=true;$('login').hidden=false;setMode('reset');return $('pw').focus()}if(mode==='reset')return;s?.user?enter(s.user):leave()})});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script></body></html>
