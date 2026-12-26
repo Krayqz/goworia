@@ -50,9 +50,16 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return fail("bad_request", 405);
   try {
     const url = Deno.env.get("SUPABASE_URL");
-    const key = Deno.env.get("GROQ_API_KEY")?.trim();
+    // Beim Einfügen rutschen leicht Anführungszeichen oder der Name mit hinein: nur den Schlüssel selbst nehmen
+    const stored = Deno.env.get("GROQ_API_KEY")?.trim() ?? "";
+    const key = stored.match(/gsk_[A-Za-z0-9]+/)?.[0] ?? stored;
     const allowed = (Deno.env.get("GOWORIA_EMAIL") ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
     if (!key) return fail("no_secrets", 503);
+    // Nur Länge und Anfang prüfen, nie den Schlüssel selbst ins Protokoll schreiben
+    if (!/^gsk_[A-Za-z0-9]{40,}$/.test(key)) {
+      console.error("GROQ_API_KEY sieht falsch aus. Länge:", key.length, "beginnt mit gsk_:", key.startsWith("gsk_"));
+      return fail("bad_key", 502);
+    }
 
     // Wer fragt? Supabase prüft das Token.
     const auth = {

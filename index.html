@@ -279,9 +279,9 @@ const PACK={
 десять|désjat’|zehn`)};
 
 /* ---------- Zustand ---------- */
-let S={level:'A1',scene:'frei',topic:'',goal:10,voice:true,rate:.85,lat:false,tips:false,auto:false,v:4};
-/* Fassung 4: aufgeräumte Anzeige, Umschrift und Vorschläge zunächst aus */
-const mig=o=>({...o,...(o?.v>=4?{}:{lat:false,tips:false,v:4})});
+let S={level:'A1',scene:'frei',topic:'',goal:10,voice:true,rate:.85,lat:false,tips:false,auto:true,v:5};
+/* Fassung 5: nach einer Sprechpause automatisch senden */
+const mig=o=>({...o,...(o?.v>=5?{}:{auto:true,v:5})});
 let turns=[],busy=false,ctl=null,lang='ru',touched=false;
 let stats={days:{},letters:{},stops:{}};
 const STOPS=()=>Object.keys(SC).filter(k=>SC[k][2]);
@@ -340,8 +340,9 @@ const TABS={heute:'Heute',sprechen:'Sprechen',lernen:'Lernen',woerter:'Wörter',
 const UP={gespraech:'sprechen',alphabet:'lernen',buchstabenquiz:'alphabet',nachsprechen:'lernen',karten:'woerter'};
 for(const k in TABS){const b=btn('',()=>go(k),svg(`<svg viewBox="0 0 24 24">${I[k]}</svg>`),TABS[k]);b.dataset.k=k;$('nav').append(b)}
 let route='';
-const go=k=>{if(location.hash.slice(1)===k)show(k);else{location.hash=k;if(location.hash.slice(1)!==k)show(k)}};
-addEventListener('hashchange',()=>show(location.hash.slice(1)));
+/* Sofort wechseln, nicht erst beim hashchange: der käme nach dem ersten Satz und würde ihn abbrechen */
+const go=k=>{show(k);if(location.hash.slice(1)!==k)location.hash=k};
+addEventListener('hashchange',()=>{const k=location.hash.slice(1)||'heute';if(uid&&k!==route)show(k)});
 function show(k){if(!PAGES[k]&&k!=='gespraech')k='heute';
  if(k!==route){micCancel();hush();$('toast').hidden=true}
  const fresh=k!==route;route=k;let tab=k;while(UP[tab])tab=UP[tab];
@@ -507,8 +508,8 @@ const mood=(m,x)=>{$('stage').dataset.mood=m;$('mood').textContent=x};
 const idle=()=>{if(!busy&&micState==='idle')mood('idle','Bereit')};
 const live=(x,on)=>{$('live').textContent=x;$('live').classList.toggle('on',!!on);$('live').scrollTop=9999};
 const micHint=x=>engine?x:'Dieser Browser kann nicht aufnehmen. Öffne Goworia in Safari oder Chrome.';
-const rest=()=>live(engine?micHint(lang==='ru'?'Antippen, Russisch sprechen, noch einmal antippen':'Antippen, auf Deutsch fragen, noch einmal antippen'):'Hier geht kein Mikrofon. Du kannst tippen.');
-const WHY={rate_limited:'Gerade kommen zu viele Anfragen. Versuch es in einer Minute noch einmal.',day_limit:'Das kostenlose Kontingent für heute ist aufgebraucht. Morgen geht es weiter.',bad_key:'Der Groq-Schlüssel stimmt nicht. Trag ihn in Supabase neu ein.',no_secrets:'Vera fehlt noch der kostenlose Groq-Schlüssel in Supabase (Secrets).',no_table:'In Supabase fehlt noch die Tabelle. Führ dort die SQL-Datei aus.',no_function:'Vera ist noch nicht eingerichtet: In Supabase fehlt die Funktion „goworia“.',no_access:'Dieses Konto ist für Vera nicht freigeschaltet.',session_expired:'Bitte melde dich neu an.',offline:'Keine Verbindung. Prüf dein Internet.'};
+const rest=()=>live(engine?micHint(lang==='ru'?'Antippen und Russisch sprechen':'Antippen und auf Deutsch fragen'):'Hier geht kein Mikrofon. Du kannst tippen.');
+const WHY={rate_limited:'Gerade kommen zu viele Anfragen. Versuch es in einer Minute noch einmal.',day_limit:'Das kostenlose Kontingent für heute ist aufgebraucht. Morgen geht es weiter.',bad_key:'Groq lehnt den gespeicherten Schlüssel ab. Erstell bei Groq einen neuen und trag ihn in Supabase ein.',no_secrets:'Vera fehlt noch der kostenlose Groq-Schlüssel in Supabase (Secrets).',no_table:'In Supabase fehlt noch die Tabelle. Führ dort die SQL-Datei aus.',no_function:'Vera ist noch nicht eingerichtet: In Supabase fehlt die Funktion „goworia“.',no_access:'Dieses Konto ist für Vera nicht freigeschaltet.',session_expired:'Bitte melde dich neu an.',offline:'Keine Verbindung. Prüf dein Internet.'};
 async function ask(){
  if(busy)return;busy=true;sync();draw();mood('think','Vera denkt nach');
  const my=ctl=new AbortController();let saidFix=false,saidRu=false;
@@ -539,20 +540,28 @@ $('back').onclick=()=>go('sprechen');
 const web=()=>window.speechSynthesis;let speaking=[],voiceHint=false;
 const audioMode=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
 const ruVoice=()=>{const v=(web()?.getVoices()||[]).filter(v=>/^ru/i.test(v.lang));return v.find(v=>/premium|enhanced|erweitert|google/i.test(v.name+v.voiceURI))||v[0]};
-addEventListener('click',()=>{const s=web();if(!s||s.speaking||s.pending)return;const u=new SpeechSynthesisUtterance(' ');u.volume=0;s.speak(u)},{once:true,capture:true});
+/* Ton auch bei stummgeschaltetem iPhone: Wiedergabe-Modus und ein winziges stilles Stück */
+const SILENT='data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSADAAA'+'A'.repeat(1068);let silent;
+const loud=()=>{audioMode('playback');if(navigator.audioSession)try{silent??=new Audio(SILENT);silent.play().catch(()=>{})}catch{}};
+addEventListener('click',()=>{const s=web();if(!s||s.speaking||s.pending||micState!=='idle')return;const u=new SpeechSynthesisUtterance('.');u.volume=0;s.speak(u)},{once:true});
+/* Safari verschluckt Sätze, die direkt nach cancel() kommen. Deshalb nur abbrechen, wenn etwas läuft, und danach kurz warten. */
+let quietAt=0,run=0;
 function say(x,rate,click){const s=web();if(!s||micState!=='idle')return;x=x.replace(/…/g,'').trim();if(!x)return;
  if(click)hush();if(s.getVoices().length&&!ruVoice()){if(!voiceHint){voiceHint=true;toast('Auf diesem Gerät fehlt eine russische Stimme. Du kannst sie in den Einstellungen des Geräts laden.')}return}
- audioMode('playback');const u=new SpeechSynthesisUtterance(x);u.lang='ru-RU';u.rate=rate;const v=ruVoice();if(v)u.voice=v;
- u.onstart=()=>{if(speaking.includes(u))mood('speak','Vera spricht')};u.onend=u.onerror=()=>{const i=speaking.indexOf(u);if(i<0)return;speaking.splice(i,1);if(!speaking.length)busy?mood('think','Vera denkt nach'):idle()};
- speaking.push(u);s.speak(u)}
-function hush(){speaking=[];web()?.cancel();if($('stage').dataset.mood==='speak')busy?mood('think','Vera denkt nach'):idle()}
+ loud();const my=run,wait=quietAt+180-Date.now(),go=()=>{if(my===run&&micState==='idle')utter(x,rate,true)};wait>0?setTimeout(go,wait):go()}
+function utter(x,rate,first){const s=web(),u=new SpeechSynthesisUtterance(x),my=run;u.lang='ru-RU';u.rate=rate;const v=first&&ruVoice();if(v)u.voice=v;let begun=false,watch;
+ const watchdog=()=>{watch=setTimeout(()=>{if(begun||my!==run||!speaking.includes(u))return;if(speaking[0]!==u)return watchdog();
+  const rest=speaking.length;hush();if(first&&rest===1){const again=run;setTimeout(()=>{if(again===run&&micState==='idle')utter(x,rate,false)},200)}else toast('Die Stimme startet nicht. Prüf Lautstärke und Stummschalter und tippe auf „Anhören“.')},3000)};
+ u.onstart=()=>{begun=true;clearTimeout(watch);if(speaking.includes(u))mood('speak','Vera spricht')};u.onend=u.onerror=()=>{clearTimeout(watch);const i=speaking.indexOf(u);if(i<0)return;speaking.splice(i,1);if(!speaking.length)busy?mood('think','Vera denkt nach'):idle()};
+ speaking.push(u);watchdog();s.speak(u)}
+function hush(){speaking=[];run++;const s=web();if(s&&(s.speaking||s.pending)){s.cancel();quietAt=Date.now()}if($('stage').dataset.mood==='speak')busy?mood('think','Vera denkt nach'):idle()}
 
 /* ---------- Mikrofon: ein Mikrofon, jeweils ein Empfänger ---------- */
 let rec=null,client=null;
 function micBtn(c){const b=btn('mic',()=>{if(micState==='idle'){client=c;micStart()}else if(client===c&&micState!=='finishing')micStop()},svg('<svg class="m" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/></svg>'),svg('<svg class="stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>'));b.client=c;b.setAttribute('aria-label','Sprechen');return b}
 const talk={lang:()=>lang,get auto(){return S.auto?2500:0},live:x=>{mood('listen','Vera hört zu');live(x||'Ich höre zu …',true);if(micState==='finishing')mood('think','Wird erkannt')},end:(x,why)=>{if(!x){idle();live('Ich habe nichts gehört. Versuch es noch einmal.')}else if(why==='hidden'){showForm(true);$('box').value=x;rest();idle()}else send(x,lang)},fail:(x,c)=>{idle();live(x);if(c==='not_granted')showForm(true)}};
 const mic=micBtn(talk);mic.id='mic';$('micSlot').replaceWith(mic);
-function setMic(s){micState=s;if(client&&s!=='idle')client.live(s==='finishing'?'Einen Moment …':s==='starting'?'Mikrofon startet …':'Ich höre zu …');sync()}
+function setMic(s){micState=s;if(client&&s!=='idle')client.live(s==='finishing'?'Einen Moment …':s==='starting'?'Mikrofon startet …':client.auto?'Ich höre zu … Zum Senden kurz still sein oder noch einmal tippen.':'Ich höre zu … Zum Senden noch einmal tippen.');sync()}
 function micFail(c){const k=client;client=null;setMic('idle');
  k?.fail({not_granted:'Das Mikrofon ist nicht erlaubt. Tippe in Safari links in der Adresszeile auf das Seitenmenü, dann auf Website-Einstellungen, und erlaube das Mikrofon.',no_mic:'Ich finde kein Mikrofon.',empty:'Die Aufnahme war leer. Schließ Goworia ganz und öffne es neu.'}[c]||WHY[c]||'Das Mikrofon hat nicht reagiert. Versuch es noch einmal.',c)}
 /* Aufnehmen, am Ende einmal zum Erkennen schicken. Die Lautstärke erkennt Pausen und Stille. */
