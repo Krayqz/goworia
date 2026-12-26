@@ -1,0 +1,139 @@
+// Goworia: Supabase Edge Function mit dem Namen "goworia".
+// Sie hält den Groq-Schlüssel geheim und leitet Sprache und Text weiter.
+// Secrets (Edge Functions → Secrets):
+//   GROQ_API_KEY     dein Schlüssel von console.groq.com (Gratis-Tarif)
+//   GOWORIA_EMAIL    freiwillig: nur diese E-Mails dürfen mit Vera sprechen, mehrere mit Komma trennen.
+//                    Ohne diesen Eintrag darf es jedes angemeldete Konto.
+
+const API = "https://api.groq.com/openai/v1";
+// Das Gratis-Kontingent gilt je Modell. Ist das erste aufgebraucht, übernimmt das zweite.
+const CHAT_MODELS = [
+  { model: "openai/gpt-oss-120b", reasoning_effort: "low", include_reasoning: false },
+  { model: "qwen/qwen3.8-27b", reasoning_effort: "none", reasoning_format: "hidden" },
+];
+const EAR_MODELS = ["whisper-large-v3", "whisper-large-v3-turbo"];
+const PER_DAY = 400; // Anfragen pro Konto und Tag, ein gesprochener Satz braucht zwei
+const MAX_AUDIO = 6_000_000;
+const MAX_TEXT = 60_000;
+
+const cors = {
+  "Access-Control-Allow-Origin": "https://krayqz.github.io",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const fail = (code: string, status: number) => json({ code }, status);
+
+// Der Reihe nach versuchen: weiter, wenn das Kontingent eines Modells leer oder es gestört ist
+async function groq<T>(models: T[], send: (m: T) => Promise<Response>): Promise<Response> {
+  let res!: Response;
+  for (const m of models) {
+    res = await send(m);
+    if (res.ok || (res.status !== 429 && res.status !== 404 && res.status < 500)) return res;
+    if (m !== models.at(-1)) console.warn("Groq", res.status, (await res.text()).slice(0, 300));
+  }
+  return res;
+}
+
+// Fehler auf kurze Codes abbilden, die die Seite auf Deutsch erklärt
+async function groqError(res: Response) {
+  const text = await res.text();
+  console.error("Groq", res.status, text.slice(0, 500));
+  if (res.status === 401) return fail("bad_key", 502);
+  if (res.status === 429) return fail(/per day/i.test(text) ? "day_limit" : "rate_limited", 429);
+  return fail("upstream_error", 502);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  if (req.method !== "POST") return fail("bad_request", 405);
+  try {
+    const url = Deno.env.get("SUPABASE_URL");
+    const key = Deno.env.get("GROQ_API_KEY")?.trim();
+    const allowed = (Deno.env.get("GOWORIA_EMAIL") ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+    if (!key) return fail("no_secrets", 503);
+
+    // Wer fragt? Supabase prüft das Token.
+    const auth = {
+      Authorization: req.headers.get("authorization") ?? "",
+      apikey: req.headers.get("apikey") ?? "",
+    };
+    const who = await fetch(`${url}/auth/v1/user`, { headers: auth });
+    if (!who.ok) return fail("session_expired", 401);
+    const user = await who.json();
+    if (!user.email_confirmed_at || (allowed.length && !allowed.includes(String(user.email).toLowerCase()))) return fail("no_access", 403);
+
+    const count = await fetch(`${url}/rest/v1/rpc/goworia_zaehlen`, {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!count.ok) return fail("no_table", 503);
+    if (Number(await count.json()) > PER_DAY) return fail("day_limit", 429);
+
+    // Aufnahme in Text
+    if ((req.headers.get("content-type") ?? "").startsWith("multipart/form-data")) {
+      const form = await req.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || !file.size || file.size > MAX_AUDIO) return fail("bad_request", 400);
+      const ru = form.get("lang") !== "de";
+      const res = await groq(EAR_MODELS, (model) => {
+        const out = new FormData();
+        out.append("model", model);
+        out.append("file", file, file.name);
+        out.append("language", ru ? "ru" : "de");
+        out.append("temperature", "0");
+        out.append("prompt", ru ? "Ученик говорит по-русски с учительницей." : "Ein Gespräch mit der Russischlehrerin.");
+        return fetch(`${API}/audio/transcriptions`, {
+          method: "POST", headers: { Authorization: `Bearer ${key}` }, body: out,
+        });
+      });
+      if (!res.ok) return await groqError(res);
+      return json({ text: String((await res.json()).text ?? "").trim() });
+    }
+
+    // Gespräch (Antwort fließt Stück für Stück) oder Wörterbuch (JSON)
+    const raw = await req.text();
+    if (raw.length > MAX_TEXT) return fail("bad_request", 413);
+    const body = JSON.parse(raw);
+    const messages = body.messages;
+    if (!Array.isArray(messages) || !messages.length || messages.length > 40 ||
+      messages.some((m) => !["system", "user", "assistant"].includes(m?.role) || typeof m.content !== "string")) {
+      return fail("bad_request", 400);
+    }
+    const res = await groq(CHAT_MODELS, (settings) =>
+      fetch(`${API}/chat/completions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...settings,
+          max_completion_tokens: 1500,
+          messages: messages.map(({ role, content }) => ({ role, content })),
+          ...(body.json ? { response_format: { type: "json_object" } } : { stream: true }),
+        }),
+      }));
+    if (!res.ok) return await groqError(res);
+    if (body.json) return json({ text: (await res.json()).choices?.[0]?.message?.content ?? "" });
+
+    let rest = "";
+    const text = res.body!.pipeThrough(new TextDecoderStream()).pipeThrough(
+      new TransformStream<string, string>({
+        transform(chunk, out) {
+          rest += chunk;
+          const lines = rest.split("\n");
+          rest = lines.pop()!;
+          for (const l of lines) {
+            if (!l.startsWith("data: ") || l.startsWith("data: [DONE]")) continue;
+            const piece = JSON.parse(l.slice(6)).choices?.[0]?.delta?.content;
+            if (piece) out.enqueue(piece);
+          }
+        },
+      }),
+    ).pipeThrough(new TextEncoderStream());
+    return new Response(text, { headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  } catch (e) {
+    console.error(e);
+    return fail("upstream_error", 500);
+  }
+});
