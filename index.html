@@ -35,6 +35,8 @@ nav [aria-current]{color:#fff}
 .view{overflow-y:auto;height:100%}
 .wrap{max-width:720px;min-height:100%;margin:auto;padding:24px clamp(18px,4vw,36px) 40px;display:grid;gap:22px;align-content:start}
 .title{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.tools{display:flex;flex:none;margin-right:-8px}
+.title .icon+h1{font-size:25px}
 .icon{width:44px;padding:0;display:grid;place-items:center;flex:none}
 .main{background:#fff;color:#000;font-weight:600;padding:0 24px;min-height:50px;border-radius:25px}
 .second{border:1px solid var(--line);font-weight:500}
@@ -99,8 +101,10 @@ input:not([type]),input[type=email],input[type=password],select{height:50px;bord
 .focus{width:100%;display:grid;gap:18px;text-align:center;justify-items:center}
 .focus .card{width:100%;padding:32px 20px 18px;display:grid;gap:8px;justify-items:center}
 .focus .de{font-size:clamp(24px,6.5vw,32px);line-height:1.2;font-weight:600;letter-spacing:-.01em}.focus .ru{font-size:18px}
+.again{align-content:center;min-height:100%;gap:14px}
 .letter{font-size:120px;line-height:1.1;font-weight:600}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}.opts button{background:var(--panel);font-weight:500;min-height:58px;line-height:1.25;padding:0 10px}
+.opts.one{grid-template-columns:1fr}
 .opts .yes{background:var(--good);color:#000;opacity:1}.opts .no{background:var(--bad);color:#000;opacity:1}
 .meter{height:6px;border-radius:3px;background:var(--panel);width:100%;overflow:hidden}.meter i{display:block;height:100%;background:#fff;border-radius:3px}
 .hit{color:var(--good)}.near{text-decoration:underline wavy var(--bad) 2px;text-underline-offset:5px;color:#fff}.miss{color:var(--bad)}
@@ -155,7 +159,8 @@ const svg=(s,l)=>{const t=document.createElement('template');t.innerHTML=s;const
 const day=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const ago=n=>{const d=new Date();d.setHours(12);d.setDate(d.getDate()-n);return d};
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-const GEAR='<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>',BACK='<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
+const GEAR='<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>',BACK='<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+RELOAD='<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>';
 let toastT;const toast=x=>{$('toast').textContent=x;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,3500)};
 
 /* ---------- Inhalte ---------- */
@@ -337,7 +342,7 @@ const sampleJson=async prompt=>JSON.parse((await (await call({json:true,messages
 /* ---------- Navigation ---------- */
 const I={heute:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',sprechen:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V21"/>',lernen:'<path d="M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14"/>',woerter:'<rect x="3" y="8" width="13" height="12" rx="3"/><path d="M8 4h10a3 3 0 0 1 3 3v9"/>',fortschritt:'<path d="M5 20v-7M12 20V4M19 20v-11"/>'};
 const TABS={heute:'Heute',sprechen:'Sprechen',lernen:'Lernen',woerter:'Wörter',fortschritt:'Fortschritt'};
-const UP={gespraech:'sprechen',alphabet:'lernen',buchstabenquiz:'alphabet',nachsprechen:'lernen',karten:'woerter'};
+const UP={gespraech:'sprechen',alphabet:'lernen',buchstabenquiz:'alphabet',nachsprechen:'lernen',hoeren:'lernen',fehler:'lernen',thema:'sprechen',karten:'woerter'};
 for(const k in TABS){const b=btn('',()=>go(k),svg(`<svg viewBox="0 0 24 24">${I[k]}</svg>`),TABS[k]);b.dataset.k=k;$('nav').append(b)}
 let route='';
 /* Sofort wechseln, nicht erst beim hashchange: der käme nach dem ersten Satz und würde ihn abbrechen */
@@ -354,27 +359,45 @@ let game=null;
 function render(){if(!PAGES[route])return;const v=$('v-page'),y=v.scrollTop;v.replaceChildren(el('div','wrap',...PAGES[route]().flat()));v.scrollTop=y;sync()}
 /* Neue Daten: Übungen und Eingaben nicht stören */
 function changed(){sync();if(['heute','fortschritt','sprechen','lernen'].includes(route)&&document.activeElement?.tagName!=='INPUT')render();else if(route==='woerter')wordList()}
-const head=(t,back)=>el('div','title',back?Object.assign(btn('icon',()=>go(back),svg(BACK)),{ariaLabel:'Zurück'}):null,Object.assign(el('h1','',t),{style:'flex:1'}),Object.assign(btn('icon',settings,svg(GEAR)),{ariaLabel:'Einstellungen'}));
+const head=(t,back)=>el('div','title',back?Object.assign(btn('icon',()=>go(back),svg(BACK)),{ariaLabel:'Zurück'}):null,Object.assign(el('h1','',t),{style:'flex:1'}),tools());
+const tools=()=>el('div','tools',Object.assign(btn('icon',renew,svg(RELOAD)),{ariaLabel:'Neu laden'}),Object.assign(btn('icon',settings,svg(GEAR)),{ariaLabel:'Einstellungen'}));
+/* Neueste Fassung holen, an allen Zwischenspeichern vorbei. Vorher den Stand sichern. */
+async function renew(e){e.currentTarget.disabled=true;toast('Wird neu geladen …');clearTimeout(saveT);await Promise.race([push(),new Promise(k=>setTimeout(k,3000))]);
+ if(navigator.onLine)try{const f=await Promise.all(['./','config.js','vendor/supabase.js'].map(u=>fetch(u,{cache:'reload',signal:AbortSignal.timeout(8000)})));
+  if(f.every(r=>r.ok))await Promise.all([navigator.serviceWorker?.getRegistration().then(r=>r?.update()),...(await caches.keys()).filter(k=>k.startsWith('goworia-')).map(async k=>{const c=await caches.open(k);await Promise.all(f.map(r=>c.put(r.url,r.clone())))})])}catch{}
+ location.reload()}
 const row=(t,x,f,n)=>el('li','',btn('',f,el('span','',el('b','',t),el('span','',x)),n?el('i','',n):null));
 const rl=(x,c)=>Object.assign(el('p','ru '+(c||''),x),{lang:'ru'});
 
 /* ---------- Seiten ---------- */
 const known=()=>ABC.filter(a=>(stats.letters[a[0]]||0)>=2).length;
 const hasTalk=()=>turns.some(t=>t.who==='u'&&!t.hidden);
+/* Fehler nach Satz bündeln: jeder richtige Satz wird einmal geübt */
+const drills=()=>{const m=new Map();for(const e of errs.items)if(e.fix)m.has(e.fix)?m.get(e.fix).E.push(e):m.set(e.fix,{fix:e.fix,de:e.de||'',E:[e]});return[...m.values()]};
+/* Hörübung: feste Sätze und was Vera schon gesagt hat */
+const HEAR=()=>{const m=new Map();for(const p of Object.values(PHR).flat())m.set(p[2],[p[0],p[2]]);for(const k of STOPS())m.set(SC[k][4],[SC[k][2],SC[k][4]]);
+ for(const t of turns)if(t.who==='t'&&t.de&&t.ru&&t.de.length<=80&&t.art!=='unklar')m.set(t.de,[t.ru,t.de]);return[...m.values()]};
+const IDEAS=['Fußball','Reisen','Musik','Filme und Serien','Kochen','Arbeit','Computer und Spiele','Tiere','Wetter','Wochenende','Sport','Einkaufen'];
 const PAGES={
 heute(){const n=spoken(today()),s=streak(),on=hasTalk(),ns=nextStop();
  const ch=el('div','chips');for(const k of STOPS().filter(k=>k!==ns).slice(0,3))ch.append(btn('',()=>start(k),SC[k][0]));ch.append(btn('',()=>go('sprechen'),'Mehr'));
- return[el('div','start',el('div','day',el('span','',`${n} von ${S.goal} Sätzen heute`),el('span','',s?(s===1?'1 Tag':s+' Tage')+' in Folge':''),Object.assign(btn('icon',settings,svg(GEAR)),{ariaLabel:'Einstellungen'})),el('div','orb'),
+ return[el('div','start',el('div','day',el('span','',`${n} von ${S.goal} Sätzen heute`),el('span','',s?(s===1?'1 Tag':s+' Tage')+' in Folge':''),tools()),el('div','orb'),
   el('div','ask',el('h1','',on?'Reden wir weiter?':'Worüber reden wir?'),ch,btn('main',()=>on?go('gespraech'):start(ns),on?'Weiter: '+sceneName():SC[ns][0]+' starten')))]},
-sprechen(){const inp=el('input');inp.id='topic';inp.placeholder='z. B. Fußball';inp.setAttribute('aria-label','Eigenes Thema');inp.maxLength=200;inp.value=S.topic;
- const f=el('form','line',inp,el('button','main','Starten'));f.onsubmit=e=>{e.preventDefault();const x=inp.value.trim();if(!x)return inp.focus();S.topic=x;start('eigen')};
- return[head('Sprechen'),hasTalk()?btn('main',()=>go('gespraech'),'Weiter: '+sceneName()):'',el('ul','rows',...STOPS().map(k=>row(SC[k][0],SC[k][7],()=>start(k),stats.stops?.[k]?'Geübt':''))),el('div','stack',el('h2','','Eigenes Thema'),f)]},
+sprechen(){return[head('Sprechen'),hasTalk()?btn('main',()=>go('gespraech'),'Weiter: '+sceneName()):'',el('ul','rows',row('Eigenes Thema','Fußball, Reisen oder was du willst',()=>go('thema')),...STOPS().map(k=>row(SC[k][0],SC[k][7],()=>start(k),stats.stops?.[k]?'Geübt':'')))]},
+thema(){const go_=x=>{x=x.trim().slice(0,200);if(!x)return;S.topic=x;S.topics=[x,...(S.topics||[]).filter(y=>y.toLowerCase()!==x.toLowerCase())].slice(0,8);start('eigen')};
+ const inp=el('input');inp.id='topic';inp.placeholder='z. B. Fußball';inp.setAttribute('aria-label','Eigenes Thema');inp.maxLength=200;inp.autocomplete='off';
+ const f=el('form','line',inp,el('button','main','Starten'));f.onsubmit=e=>{e.preventDefault();inp.value.trim()?go_(inp.value):inp.focus()};
+ const live=el('p','live',micHint('Oder antippen und das Thema auf Deutsch sagen.')),say_=x=>{live.className='live';live.textContent=x};
+ const m=micBtn({lang:()=>'de',auto:1500,live:x=>{live.textContent=x||'Ich höre zu …';live.className='live on'},end:x=>{if(!x)return say_('Ich habe nichts gehört. Versuch es noch einmal.');inp.value=x.replace(/[.!?]+$/,'');say_('Stimmt das Thema? Dann tippe auf „Starten“.')},fail:say_});
+ const chips=L=>el('div','chips',...L.map(x=>btn('',()=>go_(x),x))),old=S.topics||[];
+ return[head('Eigenes Thema','sprechen'),el('p','soft','Worüber möchtest du mit Vera reden?'),f,el('div','focus',m,live),old.length?el('div','stack',el('h2','','Zuletzt'),chips(old)):null,el('div','stack',el('h2','','Vorschläge'),chips(IDEAS.filter(x=>!old.includes(x))))].filter(Boolean)},
 lernen(){const d=due().length;return[head('Lernen'),el('ul','rows',
   row('Nachsprechen','Satz hören und nachsprechen',()=>go('nachsprechen')),
+  row('Hörübung','Satz hören, Bedeutung auswählen',()=>go('hoeren')),
   row('Wortkarten',words.items.length?(d?`${d} heute fällig`:'Für heute fertig'):'Stapel auswählen',()=>go(d?'karten':'woerter')),
   row('Alphabet',`${known()} von 33 Buchstaben sicher`,()=>go('alphabet')),
   row('Buchstabenquiz','Zehn kurze Fragen',()=>go('buchstabenquiz')),
-  row('Meine Fehler',errs.items.length?`${errs.items.length} zum Üben`:'Füllt sich beim Sprechen',()=>errs.items.length?start('drill'):toast('Sprich erst mit Vera. Deine Fehler landen dann hier.')))]},
+  row('Fehler-Training',drills().length?`${drills().length===1?'Ein Satz':drills().length+' Sätze'} zum Üben`:'Füllt sich beim Sprechen',()=>drills().length?go('fehler'):toast('Sprich erst mit Vera. Deine Fehler landen dann hier.')))]},
 alphabet(){const g=el('div','abc');for(const a of ABC){const b=btn((stats.letters[a[0]]||0)>=2?'ok':'',()=>letter(a),el('b','',a[0]),a[1].split(',')[0].replace(' Zeichen',''));b.setAttribute('aria-label',`${a[0]}, ${a[1]}`);g.append(b)}
  return[head('Alphabet','lernen'),el('p','soft','Tippe einen Buchstaben an und hör ein Beispiel. Grün heißt: im Quiz zweimal gewusst.'),el('div','line',btn('main',()=>go('buchstabenquiz'),'Quiz starten')),g]},
 buchstabenquiz(){if(!game){const pool=[...ABC].sort((a,b)=>(stats.letters[a[0]]||0)-(stats.letters[b[0]]||0)).slice(0,14);game={q:shuffle(pool).slice(0,10),i:0,ok:0}}
@@ -388,7 +411,7 @@ nachsprechen(){if(!game)game={k:Object.keys(PHR)[0],i:0,sc:[]};const G=game,L=PH
  const p=L[G.i],t=rl('');
  if(G.res)G.res.forEach((w,i)=>t.append(i?' ':'',el('span',w[1],w[0])));else t.textContent=p[0];
  const live=el('p','live',G.res?(G.sc[G.i]===100?'Alles verstanden. Super!':`Gehört: „${G.heard}“`):micHint('Hör zu, dann sprich nach.'));
- const m=micBtn({lang:()=>'ru',auto:1800,live:x=>{live.textContent=x||'Ich höre zu …';live.className='live on'},end:x=>{if(!x){live.className='live';live.textContent='Ich habe nichts gehört. Versuch es noch einmal.';return}G.heard=x;const r=compare(p[0],x);G.res=r.words;G.sc[G.i]=Math.max(G.sc[G.i]||0,r.score);bump('p');render()},fail:x=>{live.className='live';live.textContent=x}});
+ const m=micBtn({lang:()=>'ru',only:true,auto:1800,live:x=>{live.textContent=x||'Ich höre zu …';live.className='live on'},end:x=>{if(!x){live.className='live';live.textContent='Ich habe nichts gehört. Versuch es noch einmal.';return}G.heard=x;const r=compare(p[0],x);G.res=r.words;G.sc[G.i]=Math.max(G.sc[G.i]||0,r.score);bump('p');render()},fail:x=>{live.className='live';live.textContent=x}});
  return[head('Nachsprechen','lernen'),ch,el('div','focus',meter(G.i/L.length),el('div','card',el('p','de',p[2]),t,el('p','soft',p[1]),playRow(p[0])),live,m,
   G.res&&G.sc[G.i]<100?el('p','soft','Rot wurde nicht erkannt, die Welle heißt: fast.'):null,
   el('div','line',btn('second',()=>toast(addWord(p[0],p[1],p[2])?'Als Wortkarte gespeichert.':'Ist schon in deinen Wörtern.'),'Als Karte merken'),btn('main',()=>{G.i++;G.res=null;render()},G.res?'Weiter':'Überspringen')))]},
@@ -398,6 +421,29 @@ woerter(){const d=due().length,inp=el('input');inp.id='neu';inp.placeholder='Deu
  const box=el('div');box.id='wl';setTimeout(wordList);
  return[head('Wörter'),el('div','card title',el('div','',el('span','big',d?`${d} fällig`:'Nichts fällig'),el('span','',words.items.length?`${words.items.length} ${words.items.length===1?'Wort':'Wörter'} gesamt`:'Wähl unten einen Stapel, dann geht es los.')),d?btn('main',()=>go('karten'),'Üben'):null),
   el('div','stack',el('h2','','Stapel hinzufügen'),packs),el('div','stack',el('h2','','Eigenes Wort'),f),box]},
+hoeren(){if(!game)game={q:shuffle(HEAR()).slice(0,10),i:0,ok:0,n:10};const G=game;
+ if(G.i>=G.q.length)return[head('Hörübung','lernen'),done(`${G.ok} von ${G.n} sofort verstanden`,'Was falsch war, kam am Ende noch einmal.',()=>{game=null;render()},'Noch eine Runde')];
+ const q=G.q[G.i];if(G.at!==G.i){G.at=G.i;G.pick=null;const size=x=>Math.abs(x[1].length-q[1].length);
+  G.o=shuffle([q,...shuffle(HEAR().filter(x=>x[1]!==q[1])).sort((a,b)=>size(a)-size(b)).slice(0,6).sort(()=>Math.random()-.5).slice(0,3)]);say(q[0],S.rate,true)}
+ const o=el('div','opts one');for(const x of G.o){const b=btn(G.pick?(x[1]===q[1]?'yes':x===G.pick?'no':''):'',()=>{G.pick=x;const ok=x[1]===q[1];if(!q.again){if(ok)G.ok++;else G.q.push(Object.assign([...q],{again:true}))}bump('a');render()},x[1]);b.disabled=!!G.pick;o.append(b)}
+ return[head('Hörübung','lernen'),el('div','focus',meter(G.i/G.q.length),el('div','card',G.pick?el('p','de',q[0]):el('p','de','Was hörst du?'),G.pick?el('p','soft',latin(q[0])):null,playRow(q[0])),o,
+  G.pick?btn('main',()=>{G.i++;render()},'Weiter'):null)]},
+fehler(){if(!game)game={q:shuffle(drills()).slice(0,10),i:0,ok:0};const G=game;
+ if(!G.q.length)return[head('Fehler-Training','lernen'),done('Keine Fehler offen','Sprich mit Vera. Was sie korrigiert, übst du dann hier.',()=>go('sprechen'),'Mit Vera sprechen')];
+ if(G.i>=G.q.length)return[head('Fehler-Training','lernen'),done(`${G.ok} von ${G.q.length} richtig`,drills().length?'Ein Satz verschwindet, wenn du ihn zweimal richtig gesagt hast.':'Alle Fehler sind geschafft. Super!',()=>drills().length?(game=null,render()):go('sprechen'),drills().length?'Noch eine Runde':'Mit Vera sprechen'),
+  errs.items.length?el('div','focus',btn('second',()=>start('drill'),'Mit Vera frei weiterüben')):''];
+ const q=G.q[G.i],t=rl('');if(G.res)G.res.forEach((w,i)=>t.append(i?' ':'',el('span',w[1],w[0])));
+ const live=el('p','live',G.res?(G.good?G.out?'Richtig! Der Satz sitzt und ist aus der Liste.':'Richtig!':`Gehört: „${G.heard}“`):G.show?'':micHint('Sag es auf Russisch.')),msg=x=>{live.className='live';live.textContent=x};
+ const judge=x=>{const r=compare(q.fix,x);G.heard=x;G.res=r.words;G.good=r.score===100;
+  if(!G.show&&!G.tried){G.tried=true;if(G.good){G.ok++;const n=(q.E[0].n||0)+1;G.out=n>=2;for(const e of q.E)G.out?errs.del(e):errs.set(e,{n})}else for(const e of q.E)errs.set(e,{n:0})}
+  bump('p');render()};
+ const m=micBtn({lang:()=>'ru',only:true,auto:1800,live:x=>{live.textContent=x||'Ich höre zu …';live.className='live on'},end:x=>x?judge(x):msg('Ich habe nichts gehört. Versuch es noch einmal.'),fail:msg});
+ const open=G.res||G.show;
+ return[head('Fehler-Training','lernen'),el('div','focus',meter(G.i/G.q.length),
+  el('div','card',el('p','de',q.de||'Sag den Satz richtig'),G.res?t:G.show?rl(q.fix):q.de?null:rl(q.E[0].w),open?el('p','soft',latin(q.fix)):null,open?playRow(q.fix):null),
+  open||G.tip?el('div','',...q.E.map(e=>el('p','soft',e.why))):null,live,m,
+  el('div','line',open?null:G.tip?btn('second',()=>{G.show=true;render();say(q.fix,S.rate,true)},'Lösung zeigen'):btn('second',()=>{G.tip=true;render()},'Tipp'),
+   btn(open?'main':'second',()=>{G.i++;G.res=G.show=G.tip=G.tried=G.out=G.good=null;render()},open?'Weiter':'Überspringen')))]},
 karten(){if(!game)game={q:shuffle(due()).slice(0,20),i:0,ok:0,flip:false};const G=game;
  if(!G.q.length)return[head('Wortkarten','woerter'),done('Alles wiederholt','Morgen kommen wieder Karten dazu.',()=>go('woerter'),'Zu den Wörtern')];
  if(G.i>=G.q.length)return[head('Wortkarten','woerter'),done(`${G.ok} von ${G.q.length} gewusst`,'Gewusste Karten kommen in größeren Abständen wieder.',()=>{game=null;render()},'Weiter üben')];
@@ -414,7 +460,7 @@ fortschritt(){const D=[];for(let i=6;i>=0;i--){const a=ago(i);D.push([a.toLocale
  const ul=el('ul','list');for(const e of errs.items.slice(0,60)){ul.append(el('li','',el('div','',el('span','why',e.why),pair(e)),btn('link',()=>say(e.fix||e.r,S.rate,true),'Anhören'),btn('link',()=>errs.del(e),'Kann ich')))}
  return[head('Fortschritt'),el('div','card stack',el('h2','','Gesprochene Sätze, letzte 7 Tage'),b),
   el('div','nums',num('yel',streak(),'Tage in Folge'),num('lilac',s?Math.round(sum('o')/s*100)+' %':'–','Sätze ohne Fehler'),num('cor',words.items.filter(w=>w.box>=3).length,'Wörter sicher'),num('blu',known()+'/33','Buchstaben sicher')),
-  el('div','stack',el('div','title',el('h2','','Meine Fehler'),errs.items.length?btn('main',()=>start('drill'),'Mit Vera üben'):null),errs.items.length?ul:el('p','soft','Noch leer. Sobald Vera dich korrigiert, steht der Fehler hier.'))]}
+  el('div','stack',el('div','title',el('h2','','Meine Fehler'),errs.items.length?btn('main',()=>go('fehler'),'Üben'):null),errs.items.length?ul:el('p','soft','Noch leer. Sobald Vera dich korrigiert, steht der Fehler hier.'))]}
 };
 const pair=e=>Object.assign(el('span','pair',el('s','',e.w),' → ',el('b','',e.r)),{lang:'ru'});
 const meter=x=>{const i=el('i');i.style.width=x*100+'%';return el('div','meter',i)};
@@ -455,17 +501,18 @@ Szene: ${S.scene==='eigen'?'Gespräch oder Rollenspiel zum Thema, das der Lernen
 ${S.scene==='drill'?'Frühere Fehler (falsch → richtig):\n'+errs.items.slice(0,8).map(e=>e.w+' → '+e.r).join('\n')+'\n':''}
 Die Nachrichten des Lernenden stammen meist aus einer Spracherkennung. Bewerte deshalb nie Zeichensetzung, Groß- und Kleinschreibung oder е statt ё. Passt ein erkanntes Wort nicht, klingt aber wie ein passendes, behandle es als Aussprachefehler und sag, worauf zu achten ist. Erfinde keine Fehler: Kurze Antworten, Umgangssprache und Eigennamen sind in Ordnung.
 Antworte NUR in diesen Zeilen, in dieser Reihenfolge, ohne Markdown:
-ART: ok | fehler | deutsch | unklar   (ok: alles richtig; fehler: es gibt Fehler; deutsch: der Lernende sprach Deutsch; unklar: nicht verständlich)
+ART: ok | fehler | deutsch | unklar   (ok: alles richtig; fehler: es gibt Fehler; deutsch: der Lernende sprach Deutsch oder mischte Deutsch und Russisch; unklar: nicht verständlich)
 DU: was der Lernende sagen wollte, auf Deutsch (immer außer bei unklar)
-FIX: der ganze Satz des Lernenden in richtigem Russisch (nur bei fehler; bei deutsch die russische Übersetzung, falls er das sagen wollte)
-FIXLAT: Umschrift von FIX
+FIX: der ganze Satz des Lernenden in richtigem Russisch (nur bei fehler und deutsch). Bei deutsch ist es seine Aussage in kurzem, natürlichem Russisch auf seinem Niveau; er spricht sie danach nach. Fragt er, wie etwas auf Russisch heißt, steht hier nur dieses Wort oder dieser Satz. Bei anderen Fragen zur Sprache FIX weglassen.
 ERR: falsches Stück wörtlich aus der Nachricht || richtiges Stück || ein kurzer, einfacher deutscher Satz ohne Fachbegriffe (nur bei fehler, eine Zeile pro Fehler, höchstens drei)
 RU: deine Antwort auf Russisch. Sie führt das Gespräch weiter und endet meist mit einer einfachen Frage. Die Korrektur nicht wiederholen.
-LAT: Umschrift von RU mit Akzent auf betonten Vokalen
 DE: deutsche Übersetzung von RU. Stellt der Lernende eine Frage zur Sprache, beantworte sie hier zuerst kurz auf Deutsch.
-TIP: möglicher nächster Satz des Lernenden auf Russisch || Umschrift || Deutsch (genau zwei TIP-Zeilen)
-Umschrift: für Deutsche lesbar wie Privét, khochú, zhivót, chaj.`;
-const pack=t=>t.who==='u'?t.text:[t.art&&t.art!=='start'&&'ART: '+t.art,t.du&&'DU: '+t.du,t.fix&&'FIX: '+t.fix,...t.errs.map(e=>`ERR: ${e.w} || ${e.r} || ${e.why}`),'RU: '+t.ru,'LAT: '+t.lat,'DE: '+t.de].filter(Boolean).join('\n');
+TIP: möglicher nächster Satz des Lernenden auf Russisch || deutsche Übersetzung (genau zwei TIP-Zeilen, zum Beispiel: Я живу в Берлине. || Ich wohne in Berlin.)
+Erklärungen und Übersetzungen immer auf Deutsch, nie auf Englisch.`;
+/* Umschrift im Stil der App, ohne Betonung */
+const LATIN={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'jo',ж:'zh',з:'z',и:'i',й:'j',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',ъ:'',ы:'y',ь:'’',э:'e',ю:'ju',я:'ja'};
+const latin=x=>x.replace(/[а-яё]/gi,(c,i)=>{const k=c.toLowerCase(),p=(x[i-1]||'').toLowerCase(),r=k==='е'&&!/[бвгджзйклмнпрстфхцчшщ]/.test(p)?'je':LATIN[k];return c===k?r:r.charAt(0).toUpperCase()+r.slice(1)});
+const pack=t=>t.who==='u'?t.text:[t.art&&t.art!=='start'&&'ART: '+t.art,t.du&&'DU: '+t.du,t.fix&&'FIX: '+t.fix,...t.errs.map(e=>`ERR: ${e.w} || ${e.r} || ${e.why}`),'RU: '+t.ru,'DE: '+t.de].filter(Boolean).join('\n');
 /* done=false: die letzte Zeile ist noch unvollständig; closed nennt fertige Felder */
 function parse(text,done){
  const t={who:'t',art:'',du:'',fix:'',fixlat:'',errs:[],ru:'',lat:'',de:'',tips:[],closed:{}};
@@ -474,8 +521,9 @@ function parse(text,done){
   if(!m){if(['ru','de','lat','fix'].includes(last)&&l.trim())t[last]+=' '+l.trim();return}
   const k=m[1].toLowerCase(),v=m[2].trim();last=k;if(end)t.closed[k]=1;
   if(k==='art'){if(end)t.art=(v.toLowerCase().match(/ok|fehler|deutsch|unklar/)||['ok'])[0]}
-  else if(k==='err'||k==='tip'){const p=v.split('||').map(s=>s.trim());if(end&&p[0]&&p[1])k==='err'?t.errs.push({w:p[0],r:p[1],why:p[2]||''}):t.tips.push([p[0],p[1],p[2]||''])}
+  else if(k==='err'||k==='tip'){const p=v.split('||').map(s=>s.trim());if(end&&p[0]&&p[1])k==='err'?t.errs.push({w:p[0],r:p[1],why:p[2]||''}):t.tips.push([p[0],latin(p[0]),p.at(-1)])}
   else t[k]=v});
+ t.lat=latin(t.ru);t.fixlat=latin(t.fix);
  return t}
 
 /* ---------- Gespräch ---------- */
@@ -496,11 +544,24 @@ function exchange(u,t,extra){const d=el('div','turn');
   b.append(a==='deutsch'?rl(t.fix):a==='fehler'?mend(u.text,t.errs)||rl(t.fix):u.lang==='de'?'':rl(u.text));
   if(S.lat&&t?.fixlat)b.append(el('p','ru',t.fixlat));
   for(const e of t?.errs||[])b.append(el('p','why',e.why));
-  b.append(el('div','row',t?.fix?btn('link',()=>say(t.fix,S.rate,true),'Anhören'):null,busy?null:btn('link',()=>{hush();turns=turns.slice(0,turns.indexOf(u));draw();showForm(true);$('box').value=u.text;$('box').focus();save()},'Falsch verstanden?')));
+  b.append(el('div','row',t?.fix?btn('link',()=>say(t.fix,S.rate,true),'Anhören'):null,busy?null:btn('link',()=>redo(u),'Falsch verstanden?')));
   if(busy&&!t?.fix)b.lastChild.style.height='10px';d.append(b)}
  return d}
+/* Deutsch gesagt: erst den russischen Satz zeigen und nachsprechen lassen, dann geht das Gespräch weiter */
+const rep=()=>!busy&&turns.at(-1)?.rep?turns.at(-1):null;let echo=null;
+function repeatView(u,t){const said=rl('');if(echo?.of===t)echo.words.forEach((w,i)=>said.append(i?' ':'',el('span',w[1],w[0])));else said.append(...tap(t.fix).childNodes);
+ const good=echo?.of===t&&echo.score>=80;
+ return el('div','turn focus again',el('p','soft','So sagst du das auf Russisch'),
+  el('div','card',el('p','de',u?.lang==='de'?u.text:t.du||u?.text||''),said,el('p','soft',t.fixlat),playRow(t.fix)),
+  echo?.of===t?el('p','',good?(echo.score===100?'Alles verstanden. Super!':'Fast alles verstanden. Gut!'):`Gehört: „${echo.heard}“`):null,
+  echo?.of===t&&echo.score<100?el('p','soft','Rot wurde nicht erkannt, die Welle heißt: fast.'):null,
+  btn(good?'main':'second',goOn,good?'Weiter mit Vera':'Überspringen'),
+  el('div','row',btn('link',()=>toast(addWord(t.fix,t.fixlat,u?.lang==='de'?u.text:t.du)?'Als Wortkarte gespeichert.':'Ist schon in deinen Wörtern.'),'Als Karte merken'),btn('link',()=>redo(u),'Falsch verstanden?')))}
+function goOn(){const t=rep();if(!t)return;delete t.rep;echo=null;touched=true;hush();draw();rest();save();if(S.voice)say(t.ru,S.rate,true)}
+function repeated(x){const t=rep();if(!t)return;const r=compare(t.fix,x);echo={of:t,heard:x,...r};bump('p');draw();rest();idle()}
+const redo=u=>{hush();turns=turns.slice(0,turns.indexOf(u));draw();rest();showForm(true);$('box').value=u.text;$('box').focus();save()};
 function draw(extra){const c=$('chat'),z=turns.at(-1),t=z?.who==='t'?z:null,u=t?(turns.at(-2)?.who==='u'?turns.at(-2):null):z;
- $('sceneName').textContent=sceneName();const d=exchange(u,t,extra);
+ $('sceneName').textContent=sceneName();const d=!extra&&rep()?repeatView(u,t):exchange(u,t,extra);
  if(!busy&&turns.filter(x=>x.who==='u'&&!x.hidden).length>1)d.append(Object.assign(btn('link',history_,'Verlauf ansehen'),{style:'align-self:center;margin-top:-10px'}));
  c.replaceChildren(d);c.scrollTop=0}
 function history_(){sheet('Verlauf',el('ul','errl',...turns.filter(x=>!x.hidden).map((x,i)=>el('li','',el('span','soft',x.who==='t'?'Vera':'Du'),el('p','',x.who==='t'?x.de:x.lang==='de'?x.text:turns[turns.indexOf(x)+1]?.du||x.text),x.who==='t'?rl(x.ru):x.lang==='de'?null:rl(x.text)))))}
@@ -508,22 +569,22 @@ const mood=(m,x)=>{$('stage').dataset.mood=m;$('mood').textContent=x};
 const idle=()=>{if(!busy&&micState==='idle')mood('idle','Bereit')};
 const live=(x,on)=>{$('live').textContent=x;$('live').classList.toggle('on',!!on);$('live').scrollTop=9999};
 const micHint=x=>engine?x:'Dieser Browser kann nicht aufnehmen. Öffne Goworia in Safari oder Chrome.';
-const rest=()=>live(engine?micHint(lang==='ru'?'Antippen und Russisch sprechen':'Antippen und auf Deutsch fragen'):'Hier geht kein Mikrofon. Du kannst tippen.');
-const WHY={rate_limited:'Gerade kommen zu viele Anfragen. Versuch es in einer Minute noch einmal.',day_limit:'Das kostenlose Kontingent für heute ist aufgebraucht. Morgen geht es weiter.',bad_key:'Groq lehnt den gespeicherten Schlüssel ab. Erstell bei Groq einen neuen und trag ihn in Supabase ein.',no_secrets:'Vera fehlt noch der kostenlose Groq-Schlüssel in Supabase (Secrets).',no_table:'In Supabase fehlt noch die Tabelle. Führ dort die SQL-Datei aus.',no_function:'Vera ist noch nicht eingerichtet: In Supabase fehlt die Funktion „goworia“.',no_access:'Dieses Konto ist für Vera nicht freigeschaltet.',session_expired:'Bitte melde dich neu an.',offline:'Keine Verbindung. Prüf dein Internet.'};
+const rest=()=>live(engine?micHint(rep()?'Hör zu, dann antippen und nachsprechen':lang==='ru'?'Antippen und sprechen. Auf Deutsch geht auch.':'Antippen und Deutsch sprechen'):'Hier geht kein Mikrofon. Du kannst tippen.');
+const WHY={unsure:'Das war zu undeutlich. Sprich etwas lauter und näher am Handy.',rate_limited:'Gerade kommen zu viele Anfragen. Versuch es in einer Minute noch einmal.',day_limit:'Das kostenlose Kontingent für heute ist aufgebraucht. Morgen geht es weiter.',bad_key:'Groq lehnt den gespeicherten Schlüssel ab. Erstell bei Groq einen neuen und trag ihn in Supabase ein.',no_secrets:'Vera fehlt noch der kostenlose Groq-Schlüssel in Supabase (Secrets).',no_table:'In Supabase fehlt noch die Tabelle. Führ dort die SQL-Datei aus.',no_function:'Vera ist noch nicht eingerichtet: In Supabase fehlt die Funktion „goworia“.',no_access:'Dieses Konto ist für Vera nicht freigeschaltet.',session_expired:'Bitte melde dich neu an.',offline:'Keine Verbindung. Prüf dein Internet.'};
 async function ask(){
  if(busy)return;busy=true;sync();draw();mood('think','Vera denkt nach');
  const my=ctl=new AbortController();let saidFix=false,saidRu=false;
  const speak=t=>{if(!S.voice||my.signal.aborted||route!=='gespraech')return;
   if(!saidFix&&t.fix&&t.closed.fix&&(t.art==='fehler'||t.art==='deutsch')){saidFix=true;say(t.fix,S.rate)}
-  if(!saidRu&&t.ru&&t.closed.ru){saidRu=true;say(t.ru,S.rate)}};
+  if(!saidRu&&t.ru&&t.closed.ru&&!(t.art==='deutsch'&&t.fix)){saidRu=true;say(t.ru,S.rate)}};
  try{
   const {text}=await sample([{role:'system',content:rules()},...turns.slice(-12).map(t=>({role:t.who==='u'?'user':'assistant',content:pack(t)}))],
    {signal:my.signal,onText:({text})=>{if(my!==ctl)return;const t=parse(text,false);if(t.art||t.ru){$('chat').replaceChildren(exchange(turns.at(-1),t))}speak(t)}});
   if(my!==ctl)return;const t=parse(text,true);if(!t.ru)throw{code:'format'};
-  speak(t);delete t.closed;const u=turns.at(-1);busy=false;ctl=null;turns.push(t);
+  speak(t);delete t.closed;if(t.art==='deutsch'&&t.fix)t.rep=1;const u=turns.at(-1);busy=false;ctl=null;turns.push(t);
   if(!u.hidden){const n=turns.filter(x=>x.who==='u'&&!x.hidden).length;if(n===3&&SC[S.scene][2]){const first=!stats.stops?.[S.scene];stats.stops={...stats.stops,[S.scene]:(stats.stops?.[S.scene]||0)+1};if(first)toast(`„${sceneName()}“ geübt.`)}bump('s');if(t.art==='ok')bump('o')}
-  if(t.art==='fehler')for(const e of t.errs)if(!errs.items.some(x=>x.w===e.w&&x.r===e.r))errs.add({...e,fix:t.fix});
-  sync();draw();if($('stage').dataset.mood==='think')idle();save();
+  if(t.art==='fehler')for(const e of t.errs)if(!errs.items.some(x=>x.w===e.w&&x.r===e.r))errs.add({...e,fix:t.fix,de:t.du});
+  sync();draw();rest();if($('stage').dataset.mood==='think')idle();save();
  }catch(e){if(my!==ctl)return;busy=false;ctl=null;sync();draw(el('div','stack',el('p','err',WHY[e?.code]||'Vera konnte nicht antworten.'),el('div','',btn('main',ask,'Noch einmal versuchen'))));idle()}}
 function send(x,l){x=x.trim();if(!x||busy)return;touched=true;if(turns.at(-1)?.who==='u')turns.pop();turns.push({who:'u',text:x.slice(0,1500),lang:l});rest();ask()}
 function start(k){if(ctl){ctl.abort();ctl=null;busy=false}
@@ -559,13 +620,13 @@ function hush(){speaking=[];run++;const s=web();if(s&&(s.speaking||s.pending)){s
 /* ---------- Mikrofon: ein Mikrofon, jeweils ein Empfänger ---------- */
 let rec=null,client=null;
 function micBtn(c){const b=btn('mic',()=>{if(micState==='idle'){client=c;micStart()}else if(client===c&&micState!=='finishing')micStop()},svg('<svg class="m" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/></svg>'),svg('<svg class="stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>'));b.client=c;b.setAttribute('aria-label','Sprechen');return b}
-const talk={lang:()=>lang,get auto(){return S.auto?2500:0},live:x=>{mood('listen','Vera hört zu');live(x||'Ich höre zu …',true);if(micState==='finishing')mood('think','Wird erkannt')},end:(x,why)=>{if(!x){idle();live('Ich habe nichts gehört. Versuch es noch einmal.')}else if(why==='hidden'){showForm(true);$('box').value=x;rest();idle()}else send(x,lang)},fail:(x,c)=>{idle();live(x);if(c==='not_granted')showForm(true)}};
+const talk={lang:()=>rep()?'ru':lang,get only(){return!!rep()},get auto(){return S.auto?rep()?1800:2500:0},live:x=>{mood('listen','Vera hört zu');live(x||'Ich höre zu …',true);if(micState==='finishing')mood('think','Wird erkannt')},end:(x,why,l)=>{if(!x){idle();live('Ich habe nichts gehört. Versuch es noch einmal.')}else if(why==='hidden'){showForm(true);$('box').value=x;rest();idle()}else if(rep())repeated(x);else send(x,l||lang)},fail:(x,c)=>{idle();live(x);if(c==='not_granted')showForm(true)}};
 const mic=micBtn(talk);mic.id='mic';$('micSlot').replaceWith(mic);
 function setMic(s){micState=s;if(client&&s!=='idle')client.live(s==='finishing'?'Einen Moment …':s==='starting'?'Mikrofon startet …':client.auto?'Ich höre zu … Zum Senden kurz still sein oder noch einmal tippen.':'Ich höre zu … Zum Senden noch einmal tippen.');sync()}
 function micFail(c){const k=client;client=null;setMic('idle');
  k?.fail({not_granted:'Das Mikrofon ist nicht erlaubt. Tippe in Safari links in der Adresszeile auf das Seitenmenü, dann auf Website-Einstellungen, und erlaube das Mikrofon.',no_mic:'Ich finde kein Mikrofon.',empty:'Die Aufnahme war leer. Schließ Goworia ganz und öffne es neu.'}[c]||WHY[c]||'Das Mikrofon hat nicht reagiert. Versuch es noch einmal.',c)}
 /* Aufnehmen, am Ende einmal zum Erkennen schicken. Die Lautstärke erkennt Pausen und Stille. */
-async function micStart(){const me=rec={chunks:[],lang:client.lang(),auto:client.auto,why:'',peak:0,seen:false},on=()=>rec===me;
+async function micStart(){const me=rec={chunks:[],lang:client.lang(),auto:client.auto,only:client.only,why:'',peak:0,seen:false},on=()=>rec===me;
  hush();touched=true;setMic('starting');audioMode('play-and-record');
  const AC=window.AudioContext||window.webkitAudioContext;try{me.ac=new AC();me.ac.resume().catch(()=>{})}catch{}
  const free=me.free=()=>{clearInterval(me.tick);clearTimeout(me.max);me.stream?.getTracks().forEach(t=>t.stop());me.ac?.close?.().catch(()=>{});me.ac=null;audioMode('playback')};
@@ -581,12 +642,12 @@ async function micStart(){const me=rec={chunks:[],lang:client.lang(),auto:client
     if(me.auto&&last&&Date.now()-last>me.auto)micStop()},80)}
   me.max=setTimeout(micStop,60000);setMic('listening');
  }catch(e){free();if(on()){rec=null;micFail({NotAllowedError:'not_granted',SecurityError:'not_granted',NotFoundError:'no_mic'}[e?.name])}}}
-async function hear(me){setMic('finishing');let text='';
+async function hear(me){setMic('finishing');let text='',heard=me.lang;
  try{const type=(me.mr.mimeType||me.chunks[0]?.type||'audio/mp4').split(';')[0],blob=new Blob(me.chunks,{type});if(!blob.size)throw{code:'empty'};
-  if(Date.now()-me.t0>=350&&!(me.seen&&me.peak<.006)){const f=new FormData();f.append('lang',me.lang);f.append('file',blob,'aufnahme.'+(type.includes('mp4')?'mp4':type.includes('ogg')?'ogg':'webm'));me.net=new AbortController();
-   text=(await (await call(f,me.net.signal)).json()).text||''}
+  if(Date.now()-me.t0>=350&&!(me.seen&&me.peak<.006)){const f=new FormData();f.append('lang',me.lang);if(me.only)f.append('only','1');f.append('file',blob,'aufnahme.'+(type.includes('mp4')?'mp4':type.includes('ogg')?'ogg':'webm'));me.net=new AbortController();
+   const r=await (await call(f,me.net.signal)).json();text=r.text||'';heard=r.lang||me.lang}
  }catch(e){if(rec===me){rec=null;micFail(e?.code||'upstream_error')}return}
- if(rec!==me)return;rec=null;const k=client;client=null;setMic('idle');k?.end(text.trim(),me.why)}
+ if(rec!==me)return;rec=null;const k=client;client=null;setMic('idle');k?.end(text.trim(),me.why,heard)}
 function micStop(){if(rec?.mr?.state==='recording'){setMic('finishing');rec.mr.stop()}else if(micState==='starting')micCancel()}
 function micCancel(){const me=rec;if(!me)return;rec=null;client=null;me.net?.abort();if(me.mr?.state==='recording')me.mr.stop();else me.free?.();setMic('idle')}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec){rec.why='hidden';micStop()}});

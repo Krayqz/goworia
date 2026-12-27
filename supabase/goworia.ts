@@ -36,6 +36,29 @@ async function groq<T>(models: T[], send: (m: T) => Promise<Response>): Promise<
   return res;
 }
 
+// Wie sicher war die Erkennung? sure ist 0 bei voller Sicherheit und wird negativ, je unsicherer.
+const DOUBT = -0.45;
+type Part = { avg_logprob?: number; no_speech_prob?: number; compression_ratio?: number; start?: number; end?: number };
+function rate(r: { text?: string; duration?: number; segments?: Part[] }) {
+  const parts = r.segments ?? [];
+  let time = 0, sum = 0;
+  for (const p of parts) {
+    const d = Math.max(0.1, (p.end ?? 0) - (p.start ?? 0));
+    time += d;
+    sum += d * (p.avg_logprob ?? 0);
+  }
+  const sure = time ? sum / time : 0;
+  const silent = parts.length ? Math.min(...parts.map((p) => p.no_speech_prob ?? 0)) : 0;
+  const loop = Math.max(0, ...parts.map((p) => p.compression_ratio ?? 0));
+  return {
+    text: String(r.text ?? "").trim(),
+    sure,
+    bad: sure < -1 || loop > 2.4 || (silent > 0.6 && sure < DOUBT),
+    // Nur Messwerte fürs Protokoll, nie den Text
+    note: `Dauer ${r.duration ?? "?"} sicher ${sure.toFixed(2)} still ${silent.toFixed(2)} Schleife ${loop.toFixed(2)}`,
+  };
+}
+
 // Fehler auf kurze Codes abbilden, die die Seite auf Deutsch erklärt
 async function groqError(res: Response) {
   const text = await res.text();
@@ -84,20 +107,34 @@ Deno.serve(async (req) => {
       const form = await req.formData();
       const file = form.get("file");
       if (!(file instanceof File) || !file.size || file.size > MAX_AUDIO) return fail("bad_request", 400);
-      const ru = form.get("lang") !== "de";
-      const res = await groq(EAR_MODELS, (model) => {
+      const listen = (ru: boolean) => groq(EAR_MODELS, (model) => {
         const out = new FormData();
         out.append("model", model);
         out.append("file", file, file.name);
         out.append("language", ru ? "ru" : "de");
         out.append("temperature", "0");
+        out.append("response_format", "verbose_json");
         out.append("prompt", ru ? "Ученик говорит по-русски с учительницей." : "Ein Gespräch mit der Russischlehrerin.");
         return fetch(`${API}/audio/transcriptions`, {
           method: "POST", headers: { Authorization: `Bearer ${key}` }, body: out,
         });
       });
+      let ru = form.get("lang") !== "de";
+      const res = await listen(ru);
       if (!res.ok) return await groqError(res);
-      return json({ text: String((await res.json()).text ?? "").trim() });
+      let best = rate(await res.json());
+      console.log("Gehört", ru ? "ru" : "de", best.note);
+      // Klingt es nicht nach Russisch, war es vielleicht Deutsch: noch einmal auf Deutsch hören
+      if (ru && form.get("only") !== "1" && best.text && best.sure < DOUBT) {
+        const again = await listen(false);
+        if (again.ok) {
+          const de = rate(await again.json());
+          console.log("Gehört de", de.note);
+          if (de.text && !de.bad && (best.bad || de.sure > best.sure + 0.15)) { best = de; ru = false; }
+        } else console.warn("Groq", again.status, (await again.text()).slice(0, 300));
+      }
+      if (best.text && best.bad) return json({ code: "unsure" }, 422);
+      return json({ text: best.text, lang: ru ? "ru" : "de" });
     }
 
     // Gespräch (Antwort fließt Stück für Stück) oder Wörterbuch (JSON)
